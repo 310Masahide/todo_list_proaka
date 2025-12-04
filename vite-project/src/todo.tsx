@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import localforage from 'localforage';
+
 
 
 // "Todo" 型の定義をコンポーネント外で行います
@@ -6,8 +8,9 @@ type Todo = {
   content: string;
   readonly id: number;
   completed_flg: boolean;
-  delete_flg: boolean; // <-- 追加
+  delete_flg: boolean;
 };
+
 
 
 type Filter = 'all' | 'completed' | 'unchecked' | 'delete';
@@ -21,23 +24,44 @@ const Todo: React.FC = () => {
   const [filter, setFilter] = useState<Filter>('all'); // フィルタのステート
 
 
+
+  useEffect(() => {
+    // ここに副作用の処理を書く
+    console.log('TODO!');
+  }, []);
+
+
+  // const updateTodo = <T extends keyof Todo>(todos: Todo[], id: number, key: T, value: Todo[T]): Todo[] => {
+  //   return todos.map((todo) => {
+  //     if (todo.id === id) {
+  //       return { ...todo, [key]: value };
+  //     }
+  //     return todo;
+  //   });
+  // };
+  
+
+
   // todos ステートを更新する関数
   const handleSubmit = () => {
     if (!text) return;
+
 
 
     const newTodo: Todo = {
       content: text,
       id: nextId,
       completed_flg: false,
-      delete_flg: false, // <-- 追加
+      delete_flg: false,
     };
+
 
 
     setTodos((prevTodos) => [newTodo, ...prevTodos]);
     setNextId(nextId + 1);
     setText('');
   };
+
 
 
   // フィルタリングされたタスクリストを取得する関数
@@ -57,60 +81,75 @@ const Todo: React.FC = () => {
         return todos.filter((todo) => !todo.delete_flg);
     }
   };
-  
 
 
-  const handleEdit = (id: number, value: string) => {
-    setTodos((todos) => {
-      const newTodos = todos.map((todo) => {
-        if (todo.id === id) {
-          return { ...todo, content: value };
-        }
-        return todo;
-      });
-      return newTodos;
-    });
-  };
+
+  // 共通の更新関数を使用したイベント処理関数
+  // const handleEdit = (id: number, value: string) => {
+  //   setTodos((todos) => updateTodo(todos, id, 'content', value));
+  // };
 
 
-  const handleCheck = (id: number, completed_flg: boolean) => {
-    setTodos((todos) => {
-      const newTodos = todos.map((todo) => {
-        if (todo.id === id) {
-          return { ...todo, completed_flg };
-        }
-        return todo;
-      });
-      return newTodos;
-    });
-  };
+  // const handleCheck = (id: number, completed_flg: boolean) => {
+  //   setTodos((todos) => updateTodo(todos, id, 'completed_flg', completed_flg));
+  // };
 
 
-  const handleRemove = (id: number, delete_flg: boolean) => {
-    setTodos((todos) => {
-      const newTodos = todos.map((todo) => {
-        if (todo.id === id) {
-          return { ...todo, delete_flg };
-        }
-        return todo;
-      });
-      return newTodos;
-    });
-  };
+  // const handleRemove = (id: number, delete_flg: boolean) => {
+  //   setTodos((todos) => updateTodo(todos, id, 'delete_flg', delete_flg));
+  // };
 
 
   const handleFilterChange = (filter: Filter) => {
     setFilter(filter);
   };
 
-const isFormDisabled = filter === 'completed' || filter === 'delete';
 
-// 物理的に削除する関数
-const handleEmpty = () => {
-  setTodos((todos) => todos.filter((todo) => !todo.delete_flg));
-};
 
-  return (
+  const handleTodo = <K extends keyof Todo, V extends Todo[K]>(
+    id: number,
+    key: K,
+    value: V
+  ) => {
+    setTodos((todos) => {
+      const newTodos = todos.map((todo) => {
+        if (todo.id === id) {
+          return { ...todo, [key]: value };
+        } else {
+          return todo;
+        }
+      });
+  
+      return newTodos;
+    });
+  };
+
+
+   // 物理的に削除する関数
+   const handleEmpty = () => {
+    setTodos((todos) => todos.filter((todo) => !todo.delete_flg));
+  };
+
+
+  // useEffect フックを使ってコンポーネントのマウント時にデータを取得
+  useEffect(() => {
+    localforage.getItem('todo-20240622').then((values) => {
+      if (values) {
+        setTodos(values as Todo[]);
+      }
+    });
+  }, []);
+
+
+
+  // useEffect フックを使って todos ステートが更新されるたびにデータを保存
+  useEffect(() => {
+    localforage.setItem('todo-20240622', todos);
+  }, [todos]);
+
+
+
+ return (
     <div className="todo-container">
       <select
         defaultValue="all"
@@ -149,15 +188,17 @@ const handleEmpty = () => {
           <li key={todo.id}>
             <input
               type="checkbox"
+              disabled={todo.delete_flg}
               checked={todo.completed_flg}
-              onChange={() => handleCheck(todo.id, !todo.completed_flg)}
+              onChange={() => handleTodo(todo.id, 'completed_flg', !todo.completed_flg)}
             />
             <input
               type="text"
+              disabled={todo.completed_flg || todo.delete_flg}
               value={todo.content}
-              onChange={(e) => handleEdit(todo.id, e.target.value)}
+              onChange={(e) => handleTodo(todo.id, 'content', e.target.value)}
             />
-            <button onClick={() => handleRemove(todo.id, !todo.delete_flg)}>
+            <button onClick={() => handleTodo(todo.id, 'delete_flg', !todo.delete_flg)}>
               {todo.delete_flg ? '復元' : '削除'}
             </button>
           </li>
@@ -165,7 +206,6 @@ const handleEmpty = () => {
       </ul>
     </div>
   );
-};
-
-
-export default Todo;
+  };
+  
+  export default Todo;
